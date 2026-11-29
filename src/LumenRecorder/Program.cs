@@ -170,7 +170,7 @@ internal sealed class RecorderForm : Form
         windowTitle.BackColor = Surface2;
         windowTitle.ForeColor = Color.White;
         windowTitle.FlatStyle = FlatStyle.Flat;
-        windowTitle.Text = "Select or type a game window";
+        windowTitle.Text = "";
         windowTitle.Enabled = false;
         Controls.Add(windowTitle);
         var refreshWindows = new Button { Text = "↻", Bounds = new Rectangle(338, 277, 48, 36), BackColor = Surface2, ForeColor = AccentBlue, FlatStyle = FlatStyle.Flat };
@@ -611,7 +611,7 @@ internal sealed class RecorderForm : Form
         if (micEnabled.Checked)
         {
             microphoneInput = nextInput++;
-            Add(psi, "-thread_queue_size", "512", "-f", "dshow", "-i", "audio=" + microphone.SelectedItem!.ToString());
+            Add(psi, "-f", "dshow", "-i", "audio=" + microphone.SelectedItem!.ToString());
         }
 
         if (systemAudioInput.HasValue && microphoneInput.HasValue)
