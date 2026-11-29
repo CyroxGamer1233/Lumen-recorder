@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -12,6 +13,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        PixelFont.Load();
         ApplicationConfiguration.Initialize();
         Application.Run(new RecorderForm());
     }
@@ -35,7 +37,7 @@ internal sealed class RecorderForm : Form
     private readonly CheckBox systemAudio = new() { Text = "System audio", Checked = true };
     private readonly TextBox folder = new() { ReadOnly = true };
     private readonly Label status = new() { Text = "READY TO RECORD", ForeColor = Muted, AutoEllipsis = true };
-    private readonly Label timerLabel = new() { Text = "00:00:00", ForeColor = Color.White };
+    private readonly GradientLabel timerLabel = new() { Text = "00:00:00" };
     private readonly Button record = new() { Text = "START RECORDING" };
     private readonly Button folderButton = new() { Text = "Browse" };
     private readonly Button settingsButton = new() { Text = "⚙" };
@@ -62,7 +64,7 @@ internal sealed class RecorderForm : Form
         MaximumSize = new Size(760, 560);
         BackColor = Bg;
         ForeColor = Color.White;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = new Font(PixelFont.Family, 9.5f);
         FormBorderStyle = FormBorderStyle.None;
         DoubleBuffered = true;
 
@@ -90,7 +92,7 @@ internal sealed class RecorderForm : Form
 
         var logo = new LogoMark { Location = new Point(22, 13), Size = new Size(32, 32) };
         titleBar.Controls.Add(logo);
-        var appName = new Label { Text = "LUMEN", Font = new Font("Segoe UI", 12, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(63, 12) };
+        var appName = new GradientLabel { Text = "LUMEN", Font = new Font(PixelFont.Family, 12, FontStyle.Bold), AutoSize = true, Location = new Point(63, 12), Size = new Size(110, 22) };
         var appSub = new Label { Text = "RECORDER", Font = new Font("Segoe UI", 7, FontStyle.Bold), ForeColor = Yellow, AutoSize = true, Location = new Point(64, 31) };
         titleBar.Controls.AddRange([appName, appSub]);
         appName.MouseDown += DragWindow;
@@ -104,7 +106,7 @@ internal sealed class RecorderForm : Form
         closeButton.Click += (_, _) => Close();
 
         AddLabel("YOUR CAPTURE STUDIO", 28, 88, 8.5f);
-        Controls.Add(new Label { Text = "Record the moment.", Font = new Font("Segoe UI", 24, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(26, 112) });
+        Controls.Add(new GradientLabel { Text = "Record the moment.", Font = new Font(PixelFont.Family, 24, FontStyle.Bold), AutoSize = true, Location = new Point(26, 112), Size = new Size(480, 46) });
         Controls.Add(new Label { Text = "Simple, lightweight screen & game recording.", ForeColor = Muted, AutoSize = true, Location = new Point(29, 153) });
 
         AddLabel("RECORDING MODE", 30, 213);
@@ -125,7 +127,7 @@ internal sealed class RecorderForm : Form
 
         var recordCard = new Panel { Bounds = new Rectangle(28, 425, 400, 100), BackColor = Surface };
         recordCard.Paint += (_, e) => DrawRoundedPanel(e.Graphics, recordCard.ClientRectangle, 16, Surface);
-        timerLabel.Font = new Font("Segoe UI", 22, FontStyle.Bold);
+        timerLabel.Font = new Font(PixelFont.Family, 22, FontStyle.Bold);
         timerLabel.SetBounds(18, 17, 165, 42);
         recordCard.Controls.Add(timerLabel);
         record.SetBounds(185, 18, 195, 62);
@@ -189,7 +191,7 @@ internal sealed class RecorderForm : Form
         b.BackColor = Surface;
         b.FlatStyle = FlatStyle.Flat;
         b.FlatAppearance.BorderSize = 0;
-        b.Font = new Font("Segoe UI Symbol", 12, FontStyle.Bold);
+        b.Font = new Font(PixelFont.Family, 12, FontStyle.Bold);
         b.Cursor = Cursors.Hand;
         Controls.Add(b);
     }
@@ -448,5 +450,52 @@ internal sealed class LogoMark : Control
         using var path = new GraphicsPath();
         path.AddPolygon([new Point(4, 3), new Point(23, 3), new Point(16, 13), new Point(27, 13), new Point(8, 30), new Point(12, 18), new Point(4, 18)]);
         e.Graphics.FillPath(brush, path);
+    }
+}
+
+
+internal static class PixelFont
+{
+    private static readonly PrivateFontCollection Collection = new();
+    public static FontFamily Family { get; private set; } = SystemFonts.DefaultFont.FontFamily;
+
+    public static void Load()
+    {
+        string fontPath = Path.Combine(AppContext.BaseDirectory, "PixelifySans.ttf");
+        if (!File.Exists(fontPath)) return;
+        try
+        {
+            Collection.AddFontFile(fontPath);
+            if (Collection.Families.Length > 0) Family = Collection.Families[0];
+        }
+        catch { }
+    }
+}
+
+internal sealed class GradientLabel : Label
+{
+    public Color GradientStart { get; set; } = Color.FromArgb(255, 214, 70);
+    public Color GradientEnd { get; set; } = Color.FromArgb(255, 92, 168);
+    public Color GlowColor { get; set; } = Color.FromArgb(105, 255, 100, 190);
+
+    public GradientLabel()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        BackColor = Color.Transparent;
+        ForeColor = Color.White;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        using var format = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center };
+        using var glow = new SolidBrush(GlowColor);
+        using var shadow = new SolidBrush(Color.FromArgb(150, GlowColor));
+        using var gradient = new LinearGradientBrush(ClientRectangle, GradientStart, GradientEnd, LinearGradientMode.Horizontal);
+        var rect = new RectangleF(2, 1, Math.Max(1, Width - 4), Math.Max(1, Height - 2));
+        e.Graphics.DrawString(Text, Font, glow, new RectangleF(rect.X + 2, rect.Y + 3, rect.Width, rect.Height), format);
+        e.Graphics.DrawString(Text, Font, shadow, new RectangleF(rect.X + 1, rect.Y + 1, rect.Width, rect.Height), format);
+        e.Graphics.DrawString(Text, Font, gradient, rect, format);
     }
 }
