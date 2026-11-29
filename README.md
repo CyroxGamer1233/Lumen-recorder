@@ -1,28 +1,36 @@
 # Lumen Recorder
 
-A lightweight Windows screen and game recorder with a clean black-and-yellow interface. Built with .NET 8 WinForms and FFmpeg.
+A lightweight Windows screen and game recorder with a rounded neon-inspired interface. Built with .NET 8 WinForms and FFmpeg.
 
 ![Lumen Recorder logo](assets/lumen-logo.svg)
 
 ## Features
 - Screen capture or game-window capture by title.
-- Rounded borderless window with a custom Lumen lightning logo.
-- Smooth slide-in settings drawer opened from the top-right gear button.
+- Rounded custom window and Lumen lightning mark.
+- Pixelify Sans typography bundled with its SIL Open Font License notice.
+- Gradient headings with soft colored glow/shadow effects.
+- Animated slide-in settings drawer.
 - Video settings: 480p, 720p, 1080p and 15, 30, 60 FPS.
 - Audio settings: microphone and system-audio toggles, plus microphone selection.
 - Recording timer, MP4 output and custom save folder.
-- Self-contained Windows x64 app; FFmpeg is bundled by GitHub Actions.
+- Self-contained Windows x64 application with FFmpeg included.
 
-## Get the Windows app
-1. Open **Actions → Build Lumen Recorder**.
+## Install on Windows
+1. Open **Actions → Build Lumen Recorder Setup**.
 2. Select the latest successful run.
-3. Under **Artifacts**, download **Lumen-Recorder-Windows-x64**.
-4. Extract the ZIP and run `LumenRecorder.exe`.
+3. Download the **Lumen-Recorder-Setup** artifact.
+4. Run `Lumen-Recorder-Setup.exe`.
+5. The installer adds Lumen Recorder to the Start Menu and can create a Desktop shortcut.
 
-The workflow creates the portable app ZIP automatically after a successful build.
+The setup installs per-user and does not require administrator privileges. It also offers to launch the app when installation finishes.
 
-## Build from source
-Requires the .NET 8 SDK and FFmpeg on PATH:
+## Download source
+Download the **Lumen-Recorder-Complete-Source** artifact from the same Actions run, or use the repository's Code → Download ZIP option.
+
+## Build
+The GitHub Actions workflow downloads Pixelify Sans and FFmpeg, publishes a self-contained Windows x64 app, then compiles the installer using Inno Setup.
+
+For a local app build, use .NET 8 SDK:
 ```powershell
 dotnet publish src/LumenRecorder/LumenRecorder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
