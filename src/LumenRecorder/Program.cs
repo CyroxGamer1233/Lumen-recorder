@@ -49,7 +49,7 @@ internal sealed class RecorderForm : Form
     private readonly Label updateStatus = new() { Text = "Updates: not checked", ForeColor = Muted, AutoEllipsis = true };
     private readonly Button updateButton = new() { Text = "CHECK FOR UPDATES" };
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
-    private const string CurrentVersion = "1.0.0";
+    private static readonly Version CurrentVersion = typeof(Program).Assembly.GetName().Version ?? new Version(1, 0, 0);
     private const string ReleasesApi = "https://api.github.com/repos/CyroxGamer1233/Lumen-recorder/releases/latest";
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 500 };
     private readonly System.Windows.Forms.Timer animation = new() { Interval = 12 };
@@ -361,10 +361,9 @@ internal sealed class RecorderForm : Form
             string tag = root.TryGetProperty("tag_name", out var tagValue) ? tagValue.GetString() ?? "" : "";
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
                 throw new InvalidDataException("The latest release has an invalid version tag.");
-            Version current = new(CurrentVersion);
-            if (latest <= current)
+            if (latest <= CurrentVersion)
             {
-                updateStatus.Text = $"You're up to date (v{CurrentVersion}).";
+                updateStatus.Text = $"You're up to date (v{CurrentVersion.ToString(3)}).";
                 if (showCurrent) MessageBox.Show(this, "You're using the latest version.", "Lumen Recorder", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
