@@ -57,6 +57,7 @@ internal sealed class RecorderForm : Form
     private Process? recorder;
     private DateTime started;
     private bool settingsOpen;
+    private bool audioDevicesLoaded;
     private string outputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Lumen Recorder");
 
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
@@ -66,6 +67,7 @@ internal sealed class RecorderForm : Form
     public RecorderForm()
     {
         Text = "Lumen Recorder";
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(760, 680);
         MinimumSize = new Size(760, 680);
@@ -85,7 +87,7 @@ internal sealed class RecorderForm : Form
         BuildUi();
         Resize += (_, _) => ApplyRoundedCorners();
         Shown += (_, _) => ApplyRoundedCorners();
-        Load += async (_, _) => { await LoadAudioDevicesAsync(); _ = CheckForUpdatesAsync(false); };
+        Load += (_, _) => { _ = CheckForUpdatesAsync(false); };
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         animation.Tick += (_, _) => AnimateSettings();
         FormClosing += (_, _) => StopRecording();
@@ -265,7 +267,11 @@ internal sealed class RecorderForm : Form
     private void ToggleSettings()
     {
         settingsOpen = !settingsOpen;
-        if (settingsOpen) settingsPanel.Visible = true;
+        if (settingsOpen)
+        {
+            settingsPanel.Visible = true;
+            if (!audioDevicesLoaded) _ = LoadAudioDevicesAsync();
+        }
         animation.Start();
     }
 
@@ -325,6 +331,8 @@ internal sealed class RecorderForm : Form
 
     private async Task LoadAudioDevicesAsync()
     {
+        audioDevicesLoaded = true;
+        status.Text = "Checking audio devices...";
         microphone.Items.Clear();
         microphone.Items.Add("Select microphone device");
         microphone.SelectedIndex = 0;
@@ -351,8 +359,17 @@ internal sealed class RecorderForm : Form
 
             using var process = Process.Start(psi);
             if (process == null) return;
-            string stderr = await process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+            Task exitTask = process.WaitForExitAsync();
+            if (await Task.WhenAny(exitTask, Task.Delay(7000)) != exitTask)
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                status.Text = "Audio scan timed out; video-only recording is ready.";
+                WriteDiagnostic("Audio device scan timed out.");
+                return;
+            }
+            await exitTask;
+            string stderr = await stderrTask;
 
             foreach (Match match in Regex.Matches(stderr, "\"([^\"]+)\"\\s+\\(audio\\)", RegexOptions.IgnoreCase))
             {
@@ -365,6 +382,7 @@ internal sealed class RecorderForm : Form
 
             if (microphone.Items.Count > 1) microphone.SelectedIndex = 1;
             if (systemAudioDevice.Items.Count > 1) systemAudioDevice.SelectedIndex = 1;
+            status.Text = microphone.Items.Count > 1 ? "READY TO RECORD" : "READY • video-only mode available";
         }
         catch (Exception ex)
         {
