@@ -71,7 +71,7 @@ internal sealed class RecorderForm : Form
 
     private readonly RadioButton desktopMode = new() { Text = "Screen", Checked = true };
     private readonly RadioButton gameMode = new() { Text = "Game" };
-    private readonly TextBox windowTitle = new() { PlaceholderText = "Game window title" };
+    private readonly ComboBox windowTitle = new() { DropDownStyle = ComboBoxStyle.DropDown, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems };
     private readonly ComboBox resolution = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox fps = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox microphone = new() { DropDownStyle = ComboBoxStyle.DropDownList };
