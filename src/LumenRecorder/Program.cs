@@ -86,6 +86,7 @@ internal sealed class RecorderForm : Form
     private readonly Button settingsButton = new() { Text = "⚙" };
     private readonly Button closeButton = new() { Text = "×" };
     private readonly Button minimizeButton = new() { Text = "—" };
+    private readonly Button openFolderButton = new() { Text = "OPEN RECORDINGS" };
     private readonly Panel settingsPanel = new() { BackColor = Surface, AutoScroll = true };
     private readonly System.Windows.Forms.Timer settingsAnimation = new() { Interval = 12 };
     private bool settingsOpen;
@@ -113,9 +114,11 @@ internal sealed class RecorderForm : Form
         Text = "Lumen Recorder";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 680);
-        MinimumSize = new Size(760, 680);
-        MaximumSize = new Size(760, 680);
+        ClientSize = new Size(1080, 720);
+        MinimumSize = new Size(1080, 720);
+        MaximumSize = new Size(1080, 720);
+        KeyPreview = true;
+        KeyDown += async (_, e) => { if (e.Control && e.Shift && e.KeyCode == Keys.R) { e.Handled = true; await ToggleRecordingAsync(); } };
         BackColor = Bg;
         ForeColor = Color.White;
         Font = new Font(PixelFont.Family, 9.5f);
@@ -139,7 +142,7 @@ internal sealed class RecorderForm : Form
 
     private void BuildUi()
     {
-        var titleBar = new Panel { BackColor = Bg, Bounds = new Rectangle(0, 0, 760, 58) };
+        var titleBar = new Panel { BackColor = Bg, Bounds = new Rectangle(0, 0, 1080, 58) };
         titleBar.MouseDown += DragWindow;
         Controls.Add(titleBar);
 
@@ -152,11 +155,11 @@ internal sealed class RecorderForm : Form
         appSub.MouseDown += DragWindow;
 
         StyleTopButton(settingsButton, 28, "⚙", Yellow);
-        settingsButton.SetBounds(28, 615, 38, 38);
+        settingsButton.SetBounds(28, 660, 42, 42);
         settingsButton.Click += (_, _) => ToggleSettings();
-        StyleTopButton(minimizeButton, 682, "—", Color.White);
+        StyleTopButton(minimizeButton, 1000, "—", Color.White);
         minimizeButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
-        StyleTopButton(closeButton, 720, "×", Color.White);
+        StyleTopButton(closeButton, 1040, "×", Color.White);
         closeButton.Click += (_, _) => Close();
 
         AddLabel("YOUR CAPTURE STUDIO", 28, 88, 8.5f);
@@ -186,12 +189,12 @@ internal sealed class RecorderForm : Form
         folderButton.Click += (_, _) => ChooseFolder();
         Controls.AddRange([folder, folderButton]);
 
-        var recordCard = new Panel { Bounds = new Rectangle(28, 425, 400, 100), BackColor = Surface };
+        var recordCard = new Panel { Bounds = new Rectangle(28, 425, 650, 112), BackColor = Surface };
         recordCard.Paint += (_, e) => DrawBluePanel(e.Graphics, recordCard.ClientRectangle);
         timerLabel.Font = new Font(PixelFont.Family, 22, FontStyle.Bold);
-        timerLabel.SetBounds(18, 17, 165, 42);
+        timerLabel.SetBounds(22, 31, 190, 48);
         recordCard.Controls.Add(timerLabel);
-        record.SetBounds(185, 18, 195, 62);
+        record.SetBounds(235, 24, 260, 64);
         record.BackColor = AccentBlue;
         record.ForeColor = Color.FromArgb(20, 20, 20);
         record.FlatStyle = FlatStyle.Flat;
@@ -206,13 +209,27 @@ internal sealed class RecorderForm : Form
         recordCard.Controls.Add(record);
         Controls.Add(recordCard);
 
-        status.SetBounds(30, 540, 400, 20);
+        openFolderButton.SetBounds(720, 425, 300, 52);
+        openFolderButton.BackColor = Surface2;
+        openFolderButton.ForeColor = AccentBlue;
+        openFolderButton.FlatStyle = FlatStyle.Flat;
+        openFolderButton.FlatAppearance.BorderColor = AccentBlue;
+        openFolderButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(42, 58, 82);
+        openFolderButton.Font = new Font(PixelFont.Family, 9, FontStyle.Bold);
+        openFolderButton.Cursor = Cursors.Hand;
+        openFolderButton.Click += (_, _) => OpenRecordingsFolder();
+        Controls.Add(openFolderButton);
+
+        var shortcut = new Label { Text = "QUICK CONTROL   •   Ctrl + Shift + R  to start / stop", ForeColor = Muted, AutoSize = true, Font = new Font(PixelFont.Family, 8), Location = new Point(725, 492) };
+        Controls.Add(shortcut);
+
+        status.SetBounds(30, 555, 640, 24);
         Controls.Add(status);
 
-        settingsPanel.SetBounds(12, 680, 736, 620);
+        settingsPanel.SetBounds(12, 720, 1056, 650);
         settingsPanel.Visible = true;
         settingsPanel.AutoScroll = true;
-        settingsPanel.AutoScrollMinSize = new Size(700, 920);
+        settingsPanel.AutoScrollMinSize = new Size(1020, 920);
         settingsPanel.Paint += (_, e) => DrawBluePanel(e.Graphics, settingsPanel.ClientRectangle);
         BuildSettingsPanel();
         Controls.Add(settingsPanel);
@@ -391,7 +408,7 @@ internal sealed class RecorderForm : Form
 
     private void AnimateSettingsPanel()
     {
-        int target = settingsOpen ? 48 : ClientSize.Height + 8;
+        int target = settingsOpen ? 58 : ClientSize.Height + 8;
         int delta = target - settingsPanel.Top;
         if (Math.Abs(delta) <= 5) { settingsPanel.Top = target; settingsAnimation.Stop(); return; }
         settingsPanel.Top += Math.Sign(delta) * Math.Max(5, Math.Abs(delta) / 5);
@@ -543,6 +560,19 @@ internal sealed class RecorderForm : Form
             if (showCurrent) MessageBox.Show(this, ex.Message, "Update check failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally { updateButton.Enabled = true; }
+    }
+
+    private void OpenRecordingsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(outputDirectory);
+            Process.Start(new ProcessStartInfo("explorer.exe", outputDirectory) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Could not open the recordings folder.\\n\\n" + ex.Message, "Lumen Recorder", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ChooseFolder()
@@ -717,7 +747,7 @@ internal sealed class RecorderForm : Form
         catch { }
         clock.Stop();
         record.Text = "START RECORDING";
-        record.BackColor = Yellow;
+        record.BackColor = AccentBlue;
         status.Text = "READY TO RECORD";
     }
 }
