@@ -73,6 +73,13 @@ jobs:
           path: installer-output/Lumen-Recorder-Setup.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Build notification summary
+        if: always()
+        shell: pwsh
+        run: |
+          "## Lumen Recorder Windows build" >> $env:GITHUB_STEP_SUMMARY
+          "Installer job result: **${{ job.status }}**" >> $env:GITHUB_STEP_SUMMARY
+          "If successful, download the Lumen-Recorder-Setup artifact and run the Setup.exe inside." >> $env:GITHUB_STEP_SUMMARY
       - name: Upload source package
         shell: pwsh
         run: Compress-Archive -Path .github,src,assets,installer,README.md -DestinationPath Lumen-Recorder-Source.zip
