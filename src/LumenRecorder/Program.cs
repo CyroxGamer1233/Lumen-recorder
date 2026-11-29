@@ -36,7 +36,8 @@ internal sealed class RecorderForm : Form
     private readonly ComboBox fps = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox microphone = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox micEnabled = new() { Text = "Microphone", Checked = false };
-    private readonly CheckBox systemAudio = new() { Text = "System audio", Checked = true };
+    private readonly CheckBox systemAudio = new() { Text = "System audio (Stereo Mix / loopback)", Checked = false };
+    private readonly ComboBox systemAudioDevice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox folder = new() { ReadOnly = true };
     private readonly Label status = new() { Text = "READY TO RECORD", ForeColor = Muted, AutoEllipsis = true };
     private readonly GradientLabel timerLabel = new() { Text = "00:00:00" };
@@ -66,9 +67,9 @@ internal sealed class RecorderForm : Form
     {
         Text = "Lumen Recorder";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 560);
-        MinimumSize = new Size(760, 560);
-        MaximumSize = new Size(760, 560);
+        ClientSize = new Size(760, 680);
+        MinimumSize = new Size(760, 680);
+        MaximumSize = new Size(760, 680);
         BackColor = Bg;
         ForeColor = Color.White;
         Font = new Font(PixelFont.Family, 9.5f);
@@ -84,7 +85,7 @@ internal sealed class RecorderForm : Form
         BuildUi();
         Resize += (_, _) => ApplyRoundedCorners();
         Shown += (_, _) => ApplyRoundedCorners();
-        Load += async (_, _) => { await LoadMicrophonesAsync(); _ = CheckForUpdatesAsync(false); };
+        Load += async (_, _) => { await LoadAudioDevicesAsync(); _ = CheckForUpdatesAsync(false); };
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         animation.Tick += (_, _) => AnimateSettings();
         FormClosing += (_, _) => StopRecording();
@@ -148,10 +149,10 @@ internal sealed class RecorderForm : Form
         recordCard.Controls.Add(record);
         Controls.Add(recordCard);
 
-        status.SetBounds(30, 530, 400, 20);
+        status.SetBounds(30, 540, 400, 20);
         Controls.Add(status);
 
-        settingsPanel.SetBounds(760, 58, 280, 502);
+        settingsPanel.SetBounds(760, 58, 280, 622);
         settingsPanel.Visible = false;
         settingsPanel.Paint += (_, e) => DrawRoundedPanel(e.Graphics, settingsPanel.ClientRectangle, 18, Surface);
         Controls.Add(settingsPanel);
@@ -176,17 +177,21 @@ internal sealed class RecorderForm : Form
         settingsPanel.Controls.Add(fps);
         AddPanelLabel("AUDIO", 22, 260, 8);
         StyleCheck(micEnabled, 22, 290, 230);
-        StyleCheck(systemAudio, 22, 326, 230);
-        AddPanelLabel("Microphone device", 22, 372, 9, Muted);
-        microphone.SetBounds(22, 395, 236, 36);
+        AddPanelLabel("Microphone device", 22, 326, 9, Muted);
+        microphone.SetBounds(22, 349, 236, 36);
         StyleCombo(microphone);
         settingsPanel.Controls.Add(microphone);
-        AddPanelLabel("Tip: 720p / 30 FPS is a good starting point for low-end PCs.", 22, 448, 8, Muted);
-        AddPanelLabel("APP UPDATES", 22, 490, 8);
-        updateStatus.SetBounds(22, 515, 236, 34);
+        StyleCheck(systemAudio, 22, 397, 230);
+        AddPanelLabel("System audio device (optional)", 22, 430, 9, Muted);
+        systemAudioDevice.SetBounds(22, 453, 236, 36);
+        StyleCombo(systemAudioDevice);
+        settingsPanel.Controls.Add(systemAudioDevice);
+        AddPanelLabel("Tip: 720p / 30 FPS is a good starting point for low-end PCs.", 22, 500, 8, Muted);
+        AddPanelLabel("APP UPDATES", 22, 530, 8);
+        updateStatus.SetBounds(22, 553, 236, 34);
         updateStatus.Font = new Font(PixelFont.Family, 8);
         settingsPanel.Controls.Add(updateStatus);
-        updateButton.SetBounds(22, 553, 236, 36);
+        updateButton.SetBounds(22, 590, 236, 36);
         updateButton.BackColor = Yellow;
         updateButton.ForeColor = Color.FromArgb(20, 20, 20);
         updateButton.FlatStyle = FlatStyle.Flat;
@@ -318,27 +323,55 @@ internal sealed class RecorderForm : Form
         }
     }
 
-    private async Task LoadMicrophonesAsync()
+    private async Task LoadAudioDevicesAsync()
     {
         microphone.Items.Clear();
         microphone.Items.Add("Select microphone device");
         microphone.SelectedIndex = 0;
-        if (!File.Exists(FfmpegPath)) return;
+        systemAudioDevice.Items.Clear();
+        systemAudioDevice.Items.Add("Select loopback device");
+        systemAudioDevice.SelectedIndex = 0;
+
+        if (!File.Exists(FfmpegPath))
+        {
+            status.Text = "FFmpeg is missing. Reinstall Lumen Recorder.";
+            return;
+        }
+
         try
         {
-            var psi = new ProcessStartInfo(FfmpegPath) { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true };
-            foreach (string a in new[] { "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy" }) psi.ArgumentList.Add(a);
-            using var p = Process.Start(psi);
-            if (p == null) return;
-            string stderr = await p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
-            foreach (Match m in Regex.Matches(stderr, "\"([^\"]+)\"\\s+\\(audio\\)"))
-                if (!microphone.Items.Contains(m.Groups[1].Value)) microphone.Items.Add(m.Groups[1].Value);
-        }
-        catch { }
-        microphone.SelectedIndex = 0;
-    }
+            var psi = new ProcessStartInfo(FfmpegPath)
+            {
+                UseShellExecute = false,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            foreach (string arg in new[] { "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy" })
+                psi.ArgumentList.Add(arg);
 
+            using var process = Process.Start(psi);
+            if (process == null) return;
+            string stderr = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+
+            foreach (Match match in Regex.Matches(stderr, "\"([^\"]+)\"\\s+\\(audio\\)", RegexOptions.IgnoreCase))
+            {
+                string name = match.Groups[1].Value.Trim();
+                if (!microphone.Items.Contains(name)) microphone.Items.Add(name);
+                if (Regex.IsMatch(name, "stereo mix|loopback|what u hear|wave out", RegexOptions.IgnoreCase)
+                    && !systemAudioDevice.Items.Contains(name))
+                    systemAudioDevice.Items.Add(name);
+            }
+
+            if (microphone.Items.Count > 1) microphone.SelectedIndex = 1;
+            if (systemAudioDevice.Items.Count > 1) systemAudioDevice.SelectedIndex = 1;
+        }
+        catch (Exception ex)
+        {
+            status.Text = "Audio scan unavailable; screen recording is still available.";
+            WriteDiagnostic("Audio device scan failed: " + ex);
+        }
+    }
 
     private async Task CheckForUpdatesAsync(bool showCurrent)
     {
@@ -408,82 +441,145 @@ internal sealed class RecorderForm : Form
 
     private async Task ToggleRecordingAsync()
     {
-        if (recorder is { HasExited: false }) { StopRecording(); return; }
+        if (recorder is { HasExited: false })
+        {
+            StopRecording();
+            return;
+        }
+
         if (!File.Exists(FfmpegPath))
         {
-            MessageBox.Show(this, "ffmpeg.exe was not found. Download the complete Windows ZIP from GitHub Actions.", "FFmpeg missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "FFmpeg is missing. Reinstall Lumen Recorder using the latest Setup.exe.", "Recorder component missing", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        if (gameMode.Checked && string.IsNullOrWhiteSpace(windowTitle.Text))
+        {
+            MessageBox.Show(this, "Enter part of the game's window title, or switch to Screen mode.", "Game window required", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         if (micEnabled.Checked && microphone.SelectedIndex <= 0)
         {
-            MessageBox.Show(this, "Choose a microphone device first, or turn Microphone off.", "Microphone not selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Select a microphone in Settings, or turn Microphone off.", "Microphone not selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (systemAudio.Checked && systemAudioDevice.SelectedIndex <= 0)
+        {
+            MessageBox.Show(this, "Your PC has no detected Stereo Mix/loopback input. Turn System audio off to record video, or select an available loopback device.", "System audio unavailable", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         Directory.CreateDirectory(outputDirectory);
         string output = Path.Combine(outputDirectory, $"Lumen_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
-        var psi = new ProcessStartInfo(FfmpegPath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = AppContext.BaseDirectory };
+        var psi = new ProcessStartInfo(FfmpegPath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            WorkingDirectory = AppContext.BaseDirectory
+        };
         Add(psi, "-hide_banner", "-y", "-loglevel", "warning");
         string rate = fps.SelectedIndex switch { 0 => "15", 2 => "60", _ => "30" };
         string size = resolution.SelectedIndex switch { 0 => "854:480", 2 => "1920:1080", _ => "1280:720" };
         Add(psi, "-thread_queue_size", "512", "-f", "gdigrab", "-framerate", rate, "-draw_mouse", "1");
-        if (gameMode.Checked)
-        {
-            string target = windowTitle.Text.Trim();
-            if (string.IsNullOrWhiteSpace(target))
-            {
-                MessageBox.Show(this, "Enter part of the game's window title, or switch to Screen mode.", "Game window required", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            Add(psi, "-i", "title=" + target);
-        }
-        else Add(psi, "-i", "desktop");
+        Add(psi, "-i", gameMode.Checked ? "title=" + windowTitle.Text.Trim() : "desktop");
 
-        bool sys = systemAudio.Checked, mic = micEnabled.Checked;
-        if (sys) Add(psi, "-thread_queue_size", "512", "-f", "wasapi", "-loopback", "1", "-i", "default");
-        if (mic) Add(psi, "-thread_queue_size", "512", "-f", "dshow", "-i", "audio=" + microphone.SelectedItem!.ToString());
-        if (sys && mic)
-            Add(psi, "-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
-        else if (sys || mic) Add(psi, "-map", "0:v:0", "-map", "1:a:0");
-        else Add(psi, "-map", "0:v:0", "-an");
+        int nextInput = 1;
+        int? systemAudioInput = null;
+        int? microphoneInput = null;
+        if (systemAudio.Checked)
+        {
+            systemAudioInput = nextInput++;
+            Add(psi, "-thread_queue_size", "512", "-f", "dshow", "-i", "audio=" + systemAudioDevice.SelectedItem!.ToString());
+        }
+        if (micEnabled.Checked)
+        {
+            microphoneInput = nextInput++;
+            Add(psi, "-thread_queue_size", "512", "-f", "dshow", "-i", "audio=" + microphone.SelectedItem!.ToString());
+        }
+
+        if (systemAudioInput.HasValue && microphoneInput.HasValue)
+            Add(psi, "-filter_complex", $"[{systemAudioInput}:a][{microphoneInput}:a]amix=inputs=2:duration=longest:dropout_transition=2[aout]", "-map", "0:v:0", "-map", "[aout]");
+        else if (systemAudioInput.HasValue || microphoneInput.HasValue)
+            Add(psi, "-map", "0:v:0", "-map", $"{(systemAudioInput ?? microphoneInput)}:a:0");
+        else
+            Add(psi, "-map", "0:v:0", "-an");
 
         Add(psi, "-vf", $"scale={size}:force_original_aspect_ratio=decrease,pad={size}:(ow-iw)/2:(oh-ih)/2",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-r", rate, "-movflags", "+faststart");
-        if (sys || mic) Add(psi, "-c:a", "aac", "-b:a", "96k");
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p", "-r", rate, "-movflags", "+faststart");
+        if (systemAudioInput.HasValue || microphoneInput.HasValue) Add(psi, "-c:a", "aac", "-b:a", "128k");
         Add(psi, output);
 
         try
         {
-            recorder = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            recorder.Exited += (_, _) =>
-            {
-                if (IsDisposed || !IsHandleCreated) return;
-                BeginInvoke(new Action(() =>
-                {
-                    if (IsDisposed) return;
-                    clock.Stop();
-                    record.Text = "START RECORDING";
-                    record.BackColor = Yellow;
-                    status.Text = "Recording stopped";
-                }));
-            };
-            if (!recorder.Start()) throw new InvalidOperationException("FFmpeg could not start.");
+            var process = new Process { StartInfo = psi };
+            recorder = process;
+            if (!process.Start()) throw new InvalidOperationException("FFmpeg could not start.");
+            Task<string> errorOutput = process.StandardError.ReadToEndAsync();
+
             started = DateTime.Now;
             timerLabel.Text = "00:00:00";
             clock.Start();
             record.Text = "STOP RECORDING";
             record.BackColor = Color.FromArgb(230, 75, 75);
-            status.Text = "RECORDING  •  " + Path.GetFileName(output);
-            _ = Task.Run(async () =>
-            {
-                try { while (recorder is { HasExited: false }) { if (await recorder.StandardError.ReadLineAsync() == null) break; } }
-                catch { }
-            });
+            status.Text = "RECORDING • " + Path.GetFileName(output);
+            WriteDiagnostic("Recording started: " + output);
+            _ = ObserveRecordingAsync(process, errorOutput, output);
         }
         catch (Exception ex)
         {
+            WriteDiagnostic("Could not start FFmpeg: " + ex);
             MessageBox.Show(this, ex.Message, "Could not start recording", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         await Task.CompletedTask;
+    }
+
+    private async Task ObserveRecordingAsync(Process process, Task<string> errorOutput, string output)
+    {
+        try
+        {
+            await process.WaitForExitAsync();
+            string ffmpegLog = await errorOutput;
+            if (IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed) return;
+                clock.Stop();
+                record.Text = "START RECORDING";
+                record.BackColor = Yellow;
+                bool goodFile = File.Exists(output) && new FileInfo(output).Length > 4096;
+                if (process.ExitCode == 0 && goodFile)
+                {
+                    status.Text = "SAVED • " + Path.GetFileName(output);
+                    WriteDiagnostic("Recording saved: " + output);
+                }
+                else
+                {
+                    status.Text = "Recording failed - see log";
+                    WriteDiagnostic("FFmpeg exit code " + process.ExitCode + Environment.NewLine + ffmpegLog);
+                    string detail = string.Join(Environment.NewLine,
+                        ffmpegLog.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).TakeLast(8));
+                    MessageBox.Show(this,
+                        "FFmpeg could not record this source.\n\n" +
+                        (string.IsNullOrWhiteSpace(detail) ? "No FFmpeg error details were returned." : detail) +
+                        "\n\nTry Screen mode with both audio options disabled first.",
+                        "Recording failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }));
+        }
+        catch (Exception ex) { WriteDiagnostic("Recorder monitor failed: " + ex); }
+    }
+
+    private static void WriteDiagnostic(string message)
+    {
+        try
+        {
+            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumenRecorder", "Logs");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(Path.Combine(directory, "lumen-recorder.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     private static void Add(ProcessStartInfo psi, params string[] args)
