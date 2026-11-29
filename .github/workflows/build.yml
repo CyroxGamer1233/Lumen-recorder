@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   windows:
-    name: Build Windows x64 app
+    name: Build Windows x64 app and source ZIPs
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,12 +29,23 @@ jobs:
           $ffmpeg = Get-ChildItem ffmpeg-package -Filter ffmpeg.exe -Recurse | Select-Object -First 1
           if (-not $ffmpeg) { throw "ffmpeg.exe not found" }
           Copy-Item $ffmpeg.FullName publish/ffmpeg.exe
-      - name: Package portable ZIP
+      - name: Package Windows app ZIP
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath Lumen-Recorder-Windows-x64.zip
-      - uses: actions/upload-artifact@v4
+      - name: Package complete source ZIP
+        shell: pwsh
+        run: Compress-Archive -Path .github,src,assets,README.md -DestinationPath Lumen-Recorder-Complete-Source.zip
+      - name: Upload portable Windows app
+        uses: actions/upload-artifact@v4
         with:
           name: Lumen-Recorder-Windows-x64
           path: Lumen-Recorder-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload complete source setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Recorder-Complete-Source
+          path: Lumen-Recorder-Complete-Source.zip
           if-no-files-found: error
           retention-days: 30
