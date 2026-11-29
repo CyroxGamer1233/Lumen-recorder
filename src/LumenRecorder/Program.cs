@@ -121,6 +121,7 @@ internal sealed class RecorderForm : Form
         Font = new Font(PixelFont.Family, 9.5f);
         FormBorderStyle = FormBorderStyle.None;
         DoubleBuffered = true;
+        Paint += (_, e) => { using var border = new Pen(AccentBlue, 2); e.Graphics.DrawRectangle(border, 1, 1, ClientSize.Width - 3, ClientSize.Height - 3); };
 
         resolution.Items.AddRange(["480p", "720p", "1080p"]);
         resolution.SelectedIndex = 1;
@@ -186,7 +187,7 @@ internal sealed class RecorderForm : Form
         Controls.AddRange([folder, folderButton]);
 
         var recordCard = new Panel { Bounds = new Rectangle(28, 425, 400, 100), BackColor = Surface };
-        recordCard.Paint += (_, e) => DrawRoundedPanel(e.Graphics, recordCard.ClientRectangle, 16, Surface);
+        recordCard.Paint += (_, e) => DrawBluePanel(e.Graphics, recordCard.ClientRectangle);
         timerLabel.Font = new Font(PixelFont.Family, 22, FontStyle.Bold);
         timerLabel.SetBounds(18, 17, 165, 42);
         recordCard.Controls.Add(timerLabel);
@@ -197,6 +198,10 @@ internal sealed class RecorderForm : Form
         record.FlatAppearance.BorderSize = 0;
         record.Font = new Font(PixelFont.Family, 10, FontStyle.Bold);
         record.Cursor = Cursors.Hand;
+        record.FlatAppearance.BorderColor = AccentBlue;
+        record.FlatAppearance.MouseOverBackColor = Color.FromArgb(70, 155, 255);
+        record.MouseEnter += (_, _) => { if (record.Text == "START RECORDING") record.BackColor = Color.FromArgb(70, 155, 255); };
+        record.MouseLeave += (_, _) => { if (record.Text == "START RECORDING") record.BackColor = AccentBlue; };
         record.Click += async (_, _) => await ToggleRecordingAsync();
         recordCard.Controls.Add(record);
         Controls.Add(recordCard);
@@ -217,7 +222,7 @@ internal sealed class RecorderForm : Form
     private void BuildSettingsPanel()
     {
         AddPanelLabel("SETTINGS", 22, 22, 9);
-        var close = new Button { Text = "×", Bounds = new Rectangle(232, 12, 30, 30), FlatStyle = FlatStyle.Flat, ForeColor = Muted, BackColor = Surface, Font = new Font(PixelFont.Family, 15) };
+        var close = new Button { Text = "×", Bounds = new Rectangle(670, 12, 38, 34), FlatStyle = FlatStyle.Flat, ForeColor = Muted, BackColor = Surface, Font = new Font(PixelFont.Family, 15) };
         close.FlatAppearance.BorderSize = 0;
         close.Click += (_, _) => ToggleSettings();
         settingsPanel.Controls.Add(close);
@@ -295,6 +300,10 @@ internal sealed class RecorderForm : Form
         b.FlatAppearance.BorderSize = 0;
         b.Font = new Font(PixelFont.Family, 12, FontStyle.Bold);
         b.Cursor = Cursors.Hand;
+        b.FlatAppearance.BorderColor = AccentBlue;
+        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(42, 58, 82);
+        b.MouseEnter += (_, _) => b.BackColor = Color.FromArgb(42, 58, 82);
+        b.MouseLeave += (_, _) => b.BackColor = Surface;
         Controls.Add(b);
     }
 
@@ -653,7 +662,7 @@ internal sealed class RecorderForm : Form
                 if (IsDisposed) return;
                 clock.Stop();
                 record.Text = "START RECORDING";
-                record.BackColor = Yellow;
+                record.BackColor = AccentBlue;
                 bool goodFile = File.Exists(output) && new FileInfo(output).Length > 4096;
                 if (process.ExitCode == 0 && goodFile)
                 {
