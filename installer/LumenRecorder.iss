@@ -13,7 +13,6 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\installer-output
 OutputBaseFilename=Lumen-Recorder-Setup
-SetupIconFile=..\assets\lumen-logo.ico
 UninstallDisplayIcon={app}\LumenRecorder.exe
 Compression=lzma2
 SolidCompression=yes
