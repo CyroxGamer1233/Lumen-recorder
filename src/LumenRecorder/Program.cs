@@ -546,7 +546,7 @@ internal sealed class RecorderForm : Form
         Add(psi, "-hide_banner", "-y", "-loglevel", "warning");
         string rate = fps.SelectedIndex switch { 0 => "15", 2 => "60", _ => "30" };
         string size = resolution.SelectedIndex switch { 0 => "854:480", 2 => "1920:1080", _ => "1280:720" };
-        Add(psi, "-thread_queue_size", "512", "-f", "gdigrab", "-framerate", rate, "-draw_mouse", captureCursor.Checked ? "1" : "0");
+        Add(psi, "-f", "gdigrab", "-framerate", rate, "-draw_mouse", captureCursor.Checked ? "1" : "0");
         Add(psi, "-i", gameMode.Checked ? "title=" + windowTitle.Text.Trim() : "desktop");
 
         int nextInput = 1;
@@ -555,7 +555,7 @@ internal sealed class RecorderForm : Form
         if (systemAudio.Checked)
         {
             systemAudioInput = nextInput++;
-            Add(psi, "-thread_queue_size", "512", "-f", "dshow", "-i", "audio=" + systemAudioDevice.SelectedItem!.ToString());
+            Add(psi, "-f", "dshow", "-i", "audio=" + systemAudioDevice.SelectedItem!.ToString());
         }
         if (micEnabled.Checked)
         {
