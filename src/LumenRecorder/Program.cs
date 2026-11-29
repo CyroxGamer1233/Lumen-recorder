@@ -86,6 +86,11 @@ internal sealed class RecorderForm : Form
     private readonly Button closeButton = new() { Text = "×" };
     private readonly Button minimizeButton = new() { Text = "—" };
     private readonly Panel settingsPanel = new() { BackColor = Surface, AutoScroll = true };
+    private Form? settingsHost;
+    private readonly ComboBox themeChoice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox quality = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly CheckBox captureCursor = new() { Text = "Capture mouse cursor", Checked = true };
+    private readonly CheckBox lowCpuMode = new() { Text = "Low CPU mode", Checked = true };
     private readonly Label updateStatus = new() { Text = "Updates: not checked", ForeColor = Muted, AutoEllipsis = true };
     private readonly Button updateButton = new() { Text = "CHECK FOR UPDATES" };
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
@@ -145,7 +150,8 @@ internal sealed class RecorderForm : Form
         appName.MouseDown += DragWindow;
         appSub.MouseDown += DragWindow;
 
-        StyleTopButton(settingsButton, 638, "⚙", Yellow);
+        StyleTopButton(settingsButton, 28, "⚙", Yellow);
+        settingsButton.SetBounds(28, 615, 38, 38);
         settingsButton.Click += (_, _) => ToggleSettings();
         StyleTopButton(minimizeButton, 682, "—", Color.White);
         minimizeButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
@@ -191,11 +197,13 @@ internal sealed class RecorderForm : Form
         status.SetBounds(30, 540, 400, 20);
         Controls.Add(status);
 
-        settingsPanel.SetBounds(760, 58, 280, 622);
-        settingsPanel.Visible = false;
-        settingsPanel.Paint += (_, e) => DrawRoundedPanel(e.Graphics, settingsPanel.ClientRectangle, 18, Surface);
-        Controls.Add(settingsPanel);
+        settingsPanel.SetBounds(0, 0, 360, 820);
+        settingsPanel.Paint += (_, e) => DrawRoundedPanel(e.Graphics, settingsPanel.ClientRectangle, 0, Surface);
         BuildSettingsPanel();
+        settingsHost = new Form { Text = "Lumen Recorder Settings", StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(380, 700), MinimumSize = new Size(380, 700), MaximumSize = new Size(380, 700), BackColor = Bg, ForeColor = Color.White, Font = new Font(PixelFont.Family, 9), FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false };
+        try { settingsHost.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        settingsHost.Controls.Add(settingsPanel);
+        settingsHost.FormClosed += (_, _) => { settingsHost = null; };
     }
 
     private void BuildSettingsPanel()
@@ -230,7 +238,7 @@ internal sealed class RecorderForm : Form
         updateStatus.SetBounds(22, 553, 236, 34);
         updateStatus.Font = new Font(PixelFont.Family, 8);
         settingsPanel.Controls.Add(updateStatus);
-        updateButton.SetBounds(22, 590, 236, 36);
+        updateButton.SetBounds(22, 590, 300, 36);
         updateButton.BackColor = Yellow;
         updateButton.ForeColor = Color.FromArgb(20, 20, 20);
         updateButton.FlatStyle = FlatStyle.Flat;
@@ -238,6 +246,29 @@ internal sealed class RecorderForm : Form
         updateButton.Font = new Font(PixelFont.Family, 8, FontStyle.Bold);
         updateButton.Click += async (_, _) => await CheckForUpdatesAsync(true);
         settingsPanel.Controls.Add(updateButton);
+
+        AddPanelLabel("APPEARANCE", 22, 650, 8);
+        AddPanelLabel("Theme", 22, 680, 9, Muted);
+        themeChoice.SetBounds(22, 704, 300, 36);
+        themeChoice.Items.AddRange(["Lumen Dark", "Midnight", "Light"]);
+        themeChoice.SelectedIndex = 0;
+        StyleCombo(themeChoice);
+        themeChoice.SelectedIndexChanged += (_, _) => ApplyTheme();
+        settingsPanel.Controls.Add(themeChoice);
+        AddPanelLabel("RECORDING OPTIONS", 22, 754, 8);
+        quality.SetBounds(22, 780, 300, 36);
+        quality.Items.AddRange(["Small file", "Balanced", "High quality"]);
+        quality.SelectedIndex = 1;
+        StyleCombo(quality);
+        settingsPanel.Controls.Add(quality);
+        captureCursor.SetBounds(22, 826, 300, 28);
+        captureCursor.ForeColor = Color.White;
+        captureCursor.BackColor = Surface;
+        settingsPanel.Controls.Add(captureCursor);
+        lowCpuMode.SetBounds(22, 860, 300, 28);
+        lowCpuMode.ForeColor = Color.White;
+        lowCpuMode.BackColor = Surface;
+        settingsPanel.Controls.Add(lowCpuMode);
     }
 
     private void AddPanelLabel(string text, int x, int y, float size, Color? color = null) =>
@@ -303,26 +334,26 @@ internal sealed class RecorderForm : Form
 
     private void ToggleSettings()
     {
-        settingsOpen = !settingsOpen;
-        if (settingsOpen)
-        {
-            settingsPanel.Visible = true;
-            if (!audioDevicesLoaded) _ = LoadAudioDevicesAsync();
-        }
-        animation.Start();
+        if (settingsHost == null || settingsHost.IsDisposed) return;
+        if (!settingsHost.Visible) settingsHost.Show(this);
+        else settingsHost.BringToFront();
+        if (!audioDevicesLoaded) _ = LoadAudioDevicesAsync();
     }
 
-    private void AnimateSettings()
+    private void ApplyTheme()
     {
-        int target = settingsOpen ? 460 : 760;
-        int next = settingsPanel.Left + (target - settingsPanel.Left) / 3;
-        if (Math.Abs(target - settingsPanel.Left) <= 3)
+        string theme = themeChoice.SelectedItem?.ToString() ?? "Lumen Dark";
+        Color background = theme == "Light" ? Color.FromArgb(238, 240, 243) : theme == "Midnight" ? Color.FromArgb(7, 12, 22) : Bg;
+        Color foreground = theme == "Light" ? Color.FromArgb(24, 27, 32) : Color.White;
+        BackColor = background;
+        ForeColor = foreground;
+        settingsPanel.BackColor = theme == "Light" ? Color.White : Surface;
+        foreach (Control control in Controls)
         {
-            settingsPanel.Left = target;
-            animation.Stop();
-            if (!settingsOpen) settingsPanel.Visible = false;
+            if (control is Panel panel) panel.BackColor = background;
+            else if (control is Label label && label.ForeColor == Muted) label.ForeColor = theme == "Light" ? Color.DimGray : Muted;
         }
-        else settingsPanel.Left = next;
+        Invalidate(true);
     }
 
     private void DragWindow(object? sender, MouseEventArgs e)
@@ -517,7 +548,7 @@ internal sealed class RecorderForm : Form
         Add(psi, "-hide_banner", "-y", "-loglevel", "warning");
         string rate = fps.SelectedIndex switch { 0 => "15", 2 => "60", _ => "30" };
         string size = resolution.SelectedIndex switch { 0 => "854:480", 2 => "1920:1080", _ => "1280:720" };
-        Add(psi, "-thread_queue_size", "512", "-f", "gdigrab", "-framerate", rate, "-draw_mouse", "1");
+        Add(psi, "-thread_queue_size", "512", "-f", "gdigrab", "-framerate", rate, "-draw_mouse", captureCursor.Checked ? "1" : "0");
         Add(psi, "-i", gameMode.Checked ? "title=" + windowTitle.Text.Trim() : "desktop");
 
         int nextInput = 1;
@@ -542,7 +573,7 @@ internal sealed class RecorderForm : Form
             Add(psi, "-map", "0:v:0", "-an");
 
         Add(psi, "-vf", $"scale={size}:force_original_aspect_ratio=decrease,pad={size}:(ow-iw)/2:(oh-ih)/2",
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p", "-r", rate, "-movflags", "+faststart");
+            "-c:v", "libx264", "-preset", lowCpuMode.Checked ? "ultrafast" : "veryfast", "-crf", quality.SelectedIndex switch { 0 => "32", 2 => "22", _ => "28" }, "-pix_fmt", "yuv420p", "-r", rate, "-movflags", "+faststart");
         if (systemAudioInput.HasValue || microphoneInput.HasValue) Add(psi, "-c:a", "aac", "-b:a", "128k");
         Add(psi, output);
 
