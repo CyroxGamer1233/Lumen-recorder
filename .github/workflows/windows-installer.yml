@@ -1,0 +1,83 @@
+name: Windows Installer - Setup.exe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "assets/**"
+      - "installer/**"
+      - ".github/workflows/windows-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    name: Build and package Setup.exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Download Pixelify Sans
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force assets/fonts | Out-Null
+          Invoke-WebRequest "https://raw.githubusercontent.com/google/fonts/main/ofl/pixelifysans/PixelifySans%5Bwght%5D.ttf" -OutFile assets/fonts/PixelifySans.ttf
+          Invoke-WebRequest "https://raw.githubusercontent.com/google/fonts/main/ofl/pixelifysans/OFL.txt" -OutFile assets/fonts/PixelifySans-OFL.txt
+          if ((Get-Item assets/fonts/PixelifySans.ttf).Length -lt 10000) { throw "Pixelify Sans download is incomplete." }
+      - name: Publish self-contained app
+        shell: pwsh
+        run: |
+          dotnet publish src/LumenRecorder/LumenRecorder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=1.0.0 -o publish
+          if ($LASTEXITCODE -ne 0) { throw "Application publish failed." }
+          Copy-Item assets/fonts/PixelifySans.ttf publish/
+          Copy-Item assets/fonts/PixelifySans-OFL.txt publish/
+      - name: Download FFmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-package
+          $ffmpeg = Get-ChildItem ffmpeg-package -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable missing from downloaded archive." }
+          Copy-Item $ffmpeg.FullName publish/ffmpeg.exe
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+      - name: Compile and verify installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe was not found." }
+          Push-Location installer
+          & $iscc.FullName /DMyAppVersion=1.0.0 LumenRecorder.iss
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "Inno Setup compilation failed." }
+          $setup = "installer-output/Lumen-Recorder-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Setup.exe was not created." }
+          if ((Get-Item $setup).Length -lt 1000000) { throw "Setup.exe is unexpectedly small." }
+      - name: Upload Setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Recorder-Setup
+          path: installer/installer-output/Lumen-Recorder-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload source package
+        shell: pwsh
+        run: Compress-Archive -Path .github,src,assets,installer,README.md -DestinationPath Lumen-Recorder-Source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Recorder-Source
+          path: Lumen-Recorder-Source.zip
+          retention-days: 30
