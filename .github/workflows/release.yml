@@ -1,0 +1,78 @@
+name: Release - Publish Lumen Recorder
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example 1.1.0"
+        required: true
+        default: "1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build installer and publish release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Set release version
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "push") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = "${{ inputs.version }}" }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+      - name: Download Pixelify Sans and FFmpeg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force assets/fonts | Out-Null
+          Invoke-WebRequest "https://raw.githubusercontent.com/google/fonts/main/ofl/pixelifysans/PixelifySans%5Bwght%5D.ttf" -OutFile assets/fonts/PixelifySans.ttf
+          Invoke-WebRequest "https://raw.githubusercontent.com/google/fonts/main/ofl/pixelifysans/OFL.txt" -OutFile assets/fonts/PixelifySans-OFL.txt
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-package
+          $ffmpeg = Get-ChildItem ffmpeg-package -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable missing." }
+          $ffmpegPath = $ffmpeg.FullName
+          "FFMPEG_PATH=$ffmpegPath" >> $env:GITHUB_ENV
+      - name: Publish self-contained app
+        shell: pwsh
+        run: |
+          dotnet publish src/LumenRecorder/LumenRecorder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.version.outputs.version }} -o publish
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
+          Copy-Item assets/fonts/PixelifySans.ttf publish/
+          Copy-Item assets/fonts/PixelifySans-OFL.txt publish/
+          Copy-Item $env:FFMPEG_PATH publish/ffmpeg.exe
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe was not found." }
+          Push-Location installer
+          & $iscc.FullName "/DMyAppVersion=${{ steps.version.outputs.version }}" LumenRecorder.iss
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "Installer compilation failed." }
+          if (-not (Test-Path installer/installer-output/Lumen-Recorder-Setup.exe)) { throw "Setup.exe missing." }
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Lumen Recorder ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: installer/installer-output/Lumen-Recorder-Setup.exe
+          fail_on_unmatched_files: true
