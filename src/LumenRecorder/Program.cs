@@ -223,6 +223,12 @@ internal sealed class RecorderForm : Form
         var shortcut = new Label { Text = "QUICK CONTROL   •   Ctrl + Shift + R  to start / stop", ForeColor = Muted, AutoSize = true, Font = new Font(PixelFont.Family, 8), Location = new Point(725, 492) };
         Controls.Add(shortcut);
 
+        var featureCard = new Panel { Bounds = new Rectangle(720, 500, 300, 125), BackColor = Surface };
+        featureCard.Paint += (_, e) => DrawBluePanel(e.Graphics, featureCard.ClientRectangle);
+        featureCard.Controls.Add(new Label { Text = "LUMEN QUICK STATS", ForeColor = AccentBlue, Font = new Font(PixelFont.Family, 9, FontStyle.Bold), AutoSize = true, Location = new Point(16, 14) });
+        featureCard.Controls.Add(new Label { Text = "•  MP4 recording output\\n•  Game window auto-detection\\n•  Lightweight capture profile", ForeColor = Muted, Font = new Font(PixelFont.Family, 8), AutoSize = true, Location = new Point(16, 43) });
+        Controls.Add(featureCard);
+
         status.SetBounds(30, 555, 640, 24);
         Controls.Add(status);
 
