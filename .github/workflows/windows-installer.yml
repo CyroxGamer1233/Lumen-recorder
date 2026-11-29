@@ -70,7 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Lumen-Recorder-Setup
-          path: installer/installer-output/Lumen-Recorder-Setup.exe
+          path: installer-output/Lumen-Recorder-Setup.exe
           if-no-files-found: error
           retention-days: 30
       - name: Upload source package
