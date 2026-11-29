@@ -55,10 +55,13 @@ jobs:
       - name: Compile Windows installer
         shell: pwsh
         run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { throw "ISCC.exe was not found after installing Inno Setup." }
-          & $iscc installer/LumenRecorder.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*" -Filter ISCC.exe -Recurse | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe was not found after installing Inno Setup." }
+          Push-Location installer
+          & $iscc.FullName LumenRecorder.iss
+          $compileExit = $LASTEXITCODE
+          Pop-Location
+          if ($compileExit -ne 0) { throw "Inno Setup compilation failed." }
           if (-not (Test-Path installer-output/Lumen-Recorder-Setup.exe)) { throw "Setup.exe was not generated." }
 
       - name: Package complete source ZIP
