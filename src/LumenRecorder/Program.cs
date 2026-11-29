@@ -97,10 +97,8 @@ internal sealed class RecorderForm : Form
     private static readonly Version CurrentVersion = typeof(Program).Assembly.GetName().Version ?? new Version(1, 0, 0);
     private const string ReleasesApi = "https://api.github.com/repos/CyroxGamer1233/Lumen-recorder/releases/latest";
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 500 };
-    private readonly System.Windows.Forms.Timer animation = new() { Interval = 12 };
     private Process? recorder;
     private DateTime started;
-    private bool settingsOpen;
     private bool audioDevicesLoaded;
     private string outputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Lumen Recorder");
 
@@ -131,7 +129,6 @@ internal sealed class RecorderForm : Form
         BuildUi();
         Load += (_, _) => { _ = CheckForUpdatesAsync(false); };
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
-        animation.Tick += (_, _) => AnimateSettings();
         FormClosing += (_, _) => StopRecording();
         gameMode.CheckedChanged += (_, _) => windowTitle.Enabled = gameMode.Checked;
     }
@@ -346,9 +343,8 @@ internal sealed class RecorderForm : Form
     {
         string theme = themeChoice.SelectedItem?.ToString() ?? "Lumen Dark";
         Color background = theme == "Light" ? Color.FromArgb(238, 240, 243) : theme == "Midnight" ? Color.FromArgb(7, 12, 22) : Bg;
-        Color foreground = theme == "Light" ? Color.FromArgb(24, 27, 32) : Color.White;
         BackColor = background;
-        ForeColor = foreground;
+        ForeColor = theme == "Light" ? Color.FromArgb(24, 27, 32) : Color.White;
         settingsPanel.BackColor = theme == "Light" ? Color.White : Surface;
         foreach (Control control in Controls)
         {
