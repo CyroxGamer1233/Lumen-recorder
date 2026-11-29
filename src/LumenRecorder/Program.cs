@@ -197,15 +197,14 @@ internal sealed class RecorderForm : Form
         status.SetBounds(30, 540, 400, 20);
         Controls.Add(status);
 
-        settingsPanel.SetBounds(0, 0, 360, 820);
-        settingsPanel.Paint += (_, e) => DrawRoundedPanel(e.Graphics, settingsPanel.ClientRectangle, 0, Surface);
+        settingsPanel.SetBounds(12, 680, 736, 620);
+        settingsPanel.Visible = true;
+        settingsPanel.AutoScroll = true;
+        settingsPanel.AutoScrollMinSize = new Size(700, 920);
+        settingsPanel.Paint += (_, e) => DrawBluePanel(e.Graphics, settingsPanel.ClientRectangle);
         BuildSettingsPanel();
-        settingsHost = new Form { Text = "Lumen Recorder Settings", StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(380, 700), MinimumSize = new Size(380, 700), MaximumSize = new Size(380, 700), BackColor = Bg, ForeColor = Color.White, Font = new Font(PixelFont.Family, 9), FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false };
-        try { settingsHost.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        settingsPanel.Dock = DockStyle.Fill;
-        settingsPanel.AutoScrollMinSize = new Size(340, 910);
-        settingsHost.Controls.Add(settingsPanel);
-        settingsHost.FormClosing += (_, e) => { e.Cancel = true; settingsHost.Hide(); };
+        Controls.Add(settingsPanel);
+        settingsPanel.BringToFront();
     }
 
     private void BuildSettingsPanel()
@@ -336,10 +335,9 @@ internal sealed class RecorderForm : Form
 
     private void ToggleSettings()
     {
-        if (settingsHost == null || settingsHost.IsDisposed) return;
-        if (!settingsHost.Visible) settingsHost.Show(this);
-        else settingsHost.BringToFront();
-        if (!audioDevicesLoaded) _ = LoadAudioDevicesAsync();
+        settingsOpen = !settingsOpen;
+        settingsAnimation.Start();
+        if (settingsOpen && !audioDevicesLoaded) _ = LoadAudioDevicesAsync();
     }
 
     private void ApplyTheme()
