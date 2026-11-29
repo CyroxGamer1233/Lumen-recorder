@@ -202,8 +202,10 @@ internal sealed class RecorderForm : Form
         BuildSettingsPanel();
         settingsHost = new Form { Text = "Lumen Recorder Settings", StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(380, 700), MinimumSize = new Size(380, 700), MaximumSize = new Size(380, 700), BackColor = Bg, ForeColor = Color.White, Font = new Font(PixelFont.Family, 9), FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false };
         try { settingsHost.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        settingsPanel.Dock = DockStyle.Fill;
+        settingsPanel.AutoScrollMinSize = new Size(340, 910);
         settingsHost.Controls.Add(settingsPanel);
-        settingsHost.FormClosed += (_, _) => { settingsHost = null; };
+        settingsHost.FormClosing += (_, e) => { e.Cancel = true; settingsHost.Hide(); };
     }
 
     private void BuildSettingsPanel()
