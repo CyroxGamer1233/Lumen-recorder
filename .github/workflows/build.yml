@@ -1,0 +1,40 @@
+name: Build Lumen Recorder
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build Windows x64 app
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish self-contained application
+        run: dotnet publish src/LumenRecorder/LumenRecorder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Download FFmpeg essentials
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-package
+          $ffmpeg = Get-ChildItem ffmpeg-package -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "ffmpeg.exe not found" }
+          Copy-Item $ffmpeg.FullName publish/ffmpeg.exe
+      - name: Package portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath Lumen-Recorder-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Recorder-Windows-x64
+          path: Lumen-Recorder-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
