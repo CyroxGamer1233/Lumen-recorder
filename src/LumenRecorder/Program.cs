@@ -67,6 +67,7 @@ internal sealed class RecorderForm : Form
     private static readonly Color Surface2 = Color.FromArgb(34, 36, 41);
     private static readonly Color Yellow = Color.FromArgb(255, 198, 25);
     private static readonly Color AccentBlue = Color.FromArgb(35, 132, 255);
+    private static readonly Color AccentBlue = Color.FromArgb(35, 132, 255);
     private static readonly Color Muted = Color.FromArgb(151, 157, 166);
 
     private readonly RadioButton desktopMode = new() { Text = "Screen", Checked = true };
@@ -184,7 +185,7 @@ internal sealed class RecorderForm : Form
         timerLabel.SetBounds(18, 17, 165, 42);
         recordCard.Controls.Add(timerLabel);
         record.SetBounds(185, 18, 195, 62);
-        record.BackColor = Yellow;
+        record.BackColor = AccentBlue;
         record.ForeColor = Color.FromArgb(20, 20, 20);
         record.FlatStyle = FlatStyle.Flat;
         record.FlatAppearance.BorderSize = 0;
@@ -355,6 +356,14 @@ internal sealed class RecorderForm : Form
         Invalidate(true);
     }
 
+    private void AnimateSettingsPanel()
+    {
+        int target = settingsOpen ? 48 : ClientSize.Height + 8;
+        int delta = target - settingsPanel.Top;
+        if (Math.Abs(delta) <= 5) { settingsPanel.Top = target; settingsAnimation.Stop(); return; }
+        settingsPanel.Top += Math.Sign(delta) * Math.Max(5, Math.Abs(delta) / 5);
+    }
+
     private void DragWindow(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
@@ -366,6 +375,14 @@ internal sealed class RecorderForm : Form
     {
         using var brush = new SolidBrush(color);
         g.FillRectangle(brush, bounds);
+    }
+
+    private static void DrawBluePanel(Graphics g, Rectangle bounds)
+    {
+        using var fill = new SolidBrush(Surface);
+        using var pen = new Pen(AccentBlue, 2);
+        g.FillRectangle(fill, bounds);
+        g.DrawRectangle(pen, 1, 1, Math.Max(1, bounds.Width - 3), Math.Max(1, bounds.Height - 3));
     }
 
     private string FfmpegPath
