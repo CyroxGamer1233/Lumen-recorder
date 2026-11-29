@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../assets/lumen-recorder.ico</ApplicationIcon>
     <AssemblyName>LumenRecorder</AssemblyName>
     <RootNamespace>LumenRecorder</RootNamespace>
   </PropertyGroup>
