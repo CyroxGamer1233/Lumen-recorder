@@ -66,6 +66,7 @@ internal sealed class RecorderForm : Form
     private static readonly Color Surface = Color.FromArgb(25, 27, 31);
     private static readonly Color Surface2 = Color.FromArgb(34, 36, 41);
     private static readonly Color Yellow = Color.FromArgb(255, 198, 25);
+    private static readonly Color AccentBlue = Color.FromArgb(35, 132, 255);
     private static readonly Color Muted = Color.FromArgb(151, 157, 166);
 
     private readonly RadioButton desktopMode = new() { Text = "Screen", Checked = true };
@@ -86,7 +87,8 @@ internal sealed class RecorderForm : Form
     private readonly Button closeButton = new() { Text = "×" };
     private readonly Button minimizeButton = new() { Text = "—" };
     private readonly Panel settingsPanel = new() { BackColor = Surface, AutoScroll = true };
-    private Form? settingsHost;
+    private readonly System.Windows.Forms.Timer settingsAnimation = new() { Interval = 12 };
+    private bool settingsOpen;
     private readonly ComboBox themeChoice = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox quality = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox captureCursor = new() { Text = "Capture mouse cursor", Checked = true };
@@ -128,6 +130,7 @@ internal sealed class RecorderForm : Form
 
         BuildUi();
         Load += (_, _) => { _ = CheckForUpdatesAsync(false); };
+        settingsAnimation.Tick += (_, _) => AnimateSettingsPanel();
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         FormClosing += (_, _) => StopRecording();
         gameMode.CheckedChanged += (_, _) => windowTitle.Enabled = gameMode.Checked;
