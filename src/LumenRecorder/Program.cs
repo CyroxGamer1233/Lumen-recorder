@@ -93,7 +93,7 @@ internal sealed class RecorderForm : Form
         var logo = new LogoMark { Location = new Point(22, 13), Size = new Size(32, 32) };
         titleBar.Controls.Add(logo);
         var appName = new GradientLabel { Text = "LUMEN", Font = new Font(PixelFont.Family, 12, FontStyle.Bold), AutoSize = true, Location = new Point(63, 12), Size = new Size(110, 22) };
-        var appSub = new Label { Text = "RECORDER", Font = new Font("Segoe UI", 7, FontStyle.Bold), ForeColor = Yellow, AutoSize = true, Location = new Point(64, 31) };
+        var appSub = new Label { Text = "RECORDER", Font = new Font(PixelFont.Family, 7, FontStyle.Bold), ForeColor = Yellow, AutoSize = true, Location = new Point(64, 31) };
         titleBar.Controls.AddRange([appName, appSub]);
         appName.MouseDown += DragWindow;
         appSub.MouseDown += DragWindow;
@@ -135,7 +135,7 @@ internal sealed class RecorderForm : Form
         record.ForeColor = Color.FromArgb(20, 20, 20);
         record.FlatStyle = FlatStyle.Flat;
         record.FlatAppearance.BorderSize = 0;
-        record.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+        record.Font = new Font(PixelFont.Family, 10, FontStyle.Bold);
         record.Cursor = Cursors.Hand;
         record.Click += async (_, _) => await ToggleRecordingAsync();
         recordCard.Controls.Add(record);
@@ -154,7 +154,7 @@ internal sealed class RecorderForm : Form
     private void BuildSettingsPanel()
     {
         AddPanelLabel("SETTINGS", 22, 22, 9);
-        var close = new Button { Text = "×", Bounds = new Rectangle(232, 12, 30, 30), FlatStyle = FlatStyle.Flat, ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI", 15) };
+        var close = new Button { Text = "×", Bounds = new Rectangle(232, 12, 30, 30), FlatStyle = FlatStyle.Flat, ForeColor = Muted, BackColor = Surface, Font = new Font(PixelFont.Family, 15) };
         close.FlatAppearance.BorderSize = 0;
         close.Click += (_, _) => ToggleSettings();
         settingsPanel.Controls.Add(close);
@@ -178,10 +178,10 @@ internal sealed class RecorderForm : Form
     }
 
     private void AddPanelLabel(string text, int x, int y, float size, Color? color = null) =>
-        settingsPanel.Controls.Add(new Label { Text = text, ForeColor = color ?? Yellow, Font = new Font("Segoe UI", size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
+        settingsPanel.Controls.Add(new Label { Text = text, ForeColor = color ?? Yellow, Font = new Font(PixelFont.Family, size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
 
     private void AddLabel(string text, int x, int y, float size = 8.5f) =>
-        Controls.Add(new Label { Text = text, ForeColor = Yellow, Font = new Font("Segoe UI", size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
+        Controls.Add(new Label { Text = text, ForeColor = Yellow, Font = new Font(PixelFont.Family, size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
 
     private void StyleTopButton(Button b, int x, string text, Color color)
     {
