@@ -1,0 +1,31 @@
+name: CI - Validate Windows App
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "assets/**"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile and verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore src/LumenRecorder/LumenRecorder.csproj
+      - name: Build Release
+        run: dotnet build src/LumenRecorder/LumenRecorder.csproj -c Release --no-restore
+      - name: Publish smoke check
+        run: dotnet publish src/LumenRecorder/LumenRecorder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ci-publish
