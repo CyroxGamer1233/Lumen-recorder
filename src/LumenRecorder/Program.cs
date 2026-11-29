@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.Http;
+using System.Text.Json;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -43,7 +45,12 @@ internal sealed class RecorderForm : Form
     private readonly Button settingsButton = new() { Text = "⚙" };
     private readonly Button closeButton = new() { Text = "×" };
     private readonly Button minimizeButton = new() { Text = "—" };
-    private readonly Panel settingsPanel = new() { BackColor = Surface };
+    private readonly Panel settingsPanel = new() { BackColor = Surface, AutoScroll = true };
+    private readonly Label updateStatus = new() { Text = "Updates: not checked", ForeColor = Muted, AutoEllipsis = true };
+    private readonly Button updateButton = new() { Text = "CHECK FOR UPDATES" };
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private const string CurrentVersion = "1.0.0";
+    private const string ReleasesApi = "https://api.github.com/repos/CyroxGamer1233/Lumen-recorder/releases/latest";
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 500 };
     private readonly System.Windows.Forms.Timer animation = new() { Interval = 12 };
     private Process? recorder;
@@ -77,7 +84,7 @@ internal sealed class RecorderForm : Form
         BuildUi();
         Resize += (_, _) => ApplyRoundedCorners();
         Shown += (_, _) => ApplyRoundedCorners();
-        Load += async (_, _) => await LoadMicrophonesAsync();
+        Load += async (_, _) => { await LoadMicrophonesAsync(); _ = CheckForUpdatesAsync(false); };
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         animation.Tick += (_, _) => AnimateSettings();
         FormClosing += (_, _) => StopRecording();
@@ -175,6 +182,18 @@ internal sealed class RecorderForm : Form
         StyleCombo(microphone);
         settingsPanel.Controls.Add(microphone);
         AddPanelLabel("Tip: 720p / 30 FPS is a good starting point for low-end PCs.", 22, 448, 8, Muted);
+        AddPanelLabel("APP UPDATES", 22, 490, 8);
+        updateStatus.SetBounds(22, 515, 236, 34);
+        updateStatus.Font = new Font(PixelFont.Family, 8);
+        settingsPanel.Controls.Add(updateStatus);
+        updateButton.SetBounds(22, 553, 236, 36);
+        updateButton.BackColor = Yellow;
+        updateButton.ForeColor = Color.FromArgb(20, 20, 20);
+        updateButton.FlatStyle = FlatStyle.Flat;
+        updateButton.FlatAppearance.BorderSize = 0;
+        updateButton.Font = new Font(PixelFont.Family, 8, FontStyle.Bold);
+        updateButton.Click += async (_, _) => await CheckForUpdatesAsync(true);
+        settingsPanel.Controls.Add(updateButton);
     }
 
     private void AddPanelLabel(string text, int x, int y, float size, Color? color = null) =>
@@ -320,6 +339,64 @@ internal sealed class RecorderForm : Form
         microphone.SelectedIndex = 0;
     }
 
+
+    private async Task CheckForUpdatesAsync(bool showCurrent)
+    {
+        updateButton.Enabled = false;
+        updateStatus.Text = "Checking GitHub Releases...";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, ReleasesApi);
+            request.Headers.UserAgent.ParseAdd("LumenRecorder-Updater/1.0");
+            using var response = await UpdateHttp.SendAsync(request);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                updateStatus.Text = "No public release published yet.";
+                if (showCurrent) MessageBox.Show(this, "No update release is available yet.", "Lumen Recorder", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            response.EnsureSuccessStatusCode();
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = json.RootElement;
+            string tag = root.TryGetProperty("tag_name", out var tagValue) ? tagValue.GetString() ?? "" : "";
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
+                throw new InvalidDataException("The latest release has an invalid version tag.");
+            Version current = new(CurrentVersion);
+            if (latest <= current)
+            {
+                updateStatus.Text = $"You're up to date (v{CurrentVersion}).";
+                if (showCurrent) MessageBox.Show(this, "You're using the latest version.", "Lumen Recorder", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string? installerUrl = null;
+            if (root.TryGetProperty("assets", out var assets))
+                foreach (var asset in assets.EnumerateArray())
+                    if ((asset.GetProperty("name").GetString() ?? "").Equals("Lumen-Recorder-Setup.exe", StringComparison.OrdinalIgnoreCase))
+                    { installerUrl = asset.GetProperty("browser_download_url").GetString(); break; }
+            if (string.IsNullOrWhiteSpace(installerUrl))
+                throw new InvalidDataException("The release is missing Lumen-Recorder-Setup.exe.");
+            updateStatus.Text = $"Update available: v{latest}";
+            if (MessageBox.Show(this, $"Lumen Recorder v{latest} is available. Install it now?", "Update available", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            updateStatus.Text = "Downloading update...";
+            string tempInstaller = Path.Combine(Path.GetTempPath(), "Lumen-Recorder-Update.exe");
+            using (var download = await UpdateHttp.GetAsync(installerUrl, HttpCompletionOption.ResponseHeadersRead))
+            {
+                download.EnsureSuccessStatusCode();
+                await using var source = await download.Content.ReadAsStreamAsync();
+                await using var destination = File.Create(tempInstaller);
+                await source.CopyToAsync(destination);
+            }
+            Process.Start(new ProcessStartInfo(tempInstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS") { UseShellExecute = true });
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            updateStatus.Text = "Update check failed. Try again later.";
+            if (showCurrent) MessageBox.Show(this, ex.Message, "Update check failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally { updateButton.Enabled = true; }
+    }
+
     private void ChooseFolder()
     {
         using var d = new FolderBrowserDialog { SelectedPath = outputDirectory, Description = "Choose where recordings are saved" };
@@ -448,7 +525,7 @@ internal sealed class LogoMark : Control
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var brush = new SolidBrush(Color.FromArgb(255, 198, 25));
         using var path = new GraphicsPath();
-        path.AddPolygon([new Point(4, 3), new Point(23, 3), new Point(16, 13), new Point(27, 13), new Point(8, 30), new Point(12, 18), new Point(4, 18)]);
+        path.AddPolygon(new Point[] { new(4, 3), new(23, 3), new(16, 13), new(27, 13), new(8, 30), new(12, 18), new(4, 18) });
         e.Graphics.FillPath(brush, path);
     }
 }
