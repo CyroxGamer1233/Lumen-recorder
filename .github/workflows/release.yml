@@ -67,12 +67,12 @@ jobs:
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { throw "Installer compilation failed." }
-          if (-not (Test-Path installer/installer-output/Lumen-Recorder-Setup.exe)) { throw "Setup.exe missing." }
+          if (-not (Test-Path installer-output/Lumen-Recorder-Setup.exe)) { throw "Setup.exe missing." }
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Lumen Recorder ${{ steps.version.outputs.tag }}
           generate_release_notes: true
-          files: installer/installer-output/Lumen-Recorder-Setup.exe
+          files: installer-output/Lumen-Recorder-Setup.exe
           fail_on_unmatched_files: true
