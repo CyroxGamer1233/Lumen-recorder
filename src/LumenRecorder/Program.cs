@@ -124,8 +124,6 @@ internal sealed class RecorderForm : Form
         folder.Text = outputDirectory;
 
         BuildUi();
-        Resize += (_, _) => ApplyRoundedCorners();
-        Shown += (_, _) => ApplyRoundedCorners();
         Load += (_, _) => { _ = CheckForUpdatesAsync(false); };
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         animation.Tick += (_, _) => AnimateSettings();
@@ -334,29 +332,10 @@ internal sealed class RecorderForm : Form
         SendMessage(Handle, WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
     }
 
-    private void ApplyRoundedCorners()
-    {
-        using var path = new GraphicsPath();
-        path.AddArc(0, 0, 24, 24, 180, 90);
-        path.AddArc(Width - 24, 0, 24, 24, 270, 90);
-        path.AddArc(Width - 24, Height - 24, 24, 24, 0, 90);
-        path.AddArc(0, Height - 24, 24, 24, 90, 90);
-        path.CloseFigure();
-        Region = new Region(path);
-    }
-
     private static void DrawRoundedPanel(Graphics g, Rectangle bounds, int radius, Color color)
     {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = new GraphicsPath();
-        int d = radius * 2;
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
         using var brush = new SolidBrush(color);
-        g.FillPath(brush, path);
+        g.FillRectangle(brush, bounds);
     }
 
     private string FfmpegPath
