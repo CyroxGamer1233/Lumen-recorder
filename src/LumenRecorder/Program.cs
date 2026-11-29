@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -17,41 +19,52 @@ internal static class Program
 
 internal sealed class RecorderForm : Form
 {
-    private static readonly Color Bg = Color.FromArgb(17, 17, 17);
-    private static readonly Color Panel = Color.FromArgb(29, 29, 29);
-    private static readonly Color Yellow = Color.FromArgb(255, 196, 0);
-    private static readonly Color Muted = Color.FromArgb(160, 160, 160);
+    private static readonly Color Bg = Color.FromArgb(13, 14, 16);
+    private static readonly Color Surface = Color.FromArgb(25, 27, 31);
+    private static readonly Color Surface2 = Color.FromArgb(34, 36, 41);
+    private static readonly Color Yellow = Color.FromArgb(255, 198, 25);
+    private static readonly Color Muted = Color.FromArgb(151, 157, 166);
 
     private readonly RadioButton desktopMode = new() { Text = "Screen", Checked = true };
     private readonly RadioButton gameMode = new() { Text = "Game" };
-    private readonly TextBox windowTitle = new() { PlaceholderText = "Game window title (optional)" };
+    private readonly TextBox windowTitle = new() { PlaceholderText = "Game window title" };
     private readonly ComboBox resolution = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox fps = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox microphone = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox micEnabled = new() { Text = "Microphone", Checked = false };
     private readonly CheckBox systemAudio = new() { Text = "System audio", Checked = true };
     private readonly TextBox folder = new() { ReadOnly = true };
-    private readonly Label status = new() { Text = "Ready", ForeColor = Muted, AutoEllipsis = true };
-    private readonly Label timer = new() { Text = "00:00:00", ForeColor = Yellow, Font = new Font("Segoe UI", 18, FontStyle.Bold) };
+    private readonly Label status = new() { Text = "READY TO RECORD", ForeColor = Muted, AutoEllipsis = true };
+    private readonly Label timerLabel = new() { Text = "00:00:00", ForeColor = Color.White };
     private readonly Button record = new() { Text = "START RECORDING" };
-    private readonly Button folderButton = new() { Text = "Choose folder" };
+    private readonly Button folderButton = new() { Text = "Browse" };
+    private readonly Button settingsButton = new() { Text = "⚙" };
+    private readonly Button closeButton = new() { Text = "×" };
+    private readonly Button minimizeButton = new() { Text = "—" };
+    private readonly Panel settingsPanel = new() { BackColor = Surface };
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 500 };
+    private readonly System.Windows.Forms.Timer animation = new() { Interval = 12 };
     private Process? recorder;
     private DateTime started;
+    private bool settingsOpen;
     private string outputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Lumen Recorder");
+
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    private const int WmNclButtonDown = 0xA1, HtCaption = 0x2;
 
     public RecorderForm()
     {
         Text = "Lumen Recorder";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(510, 590);
-        MinimumSize = new Size(510, 590);
-        MaximumSize = new Size(510, 590);
+        ClientSize = new Size(760, 560);
+        MinimumSize = new Size(760, 560);
+        MaximumSize = new Size(760, 560);
         BackColor = Bg;
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 9.5f);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.None;
+        DoubleBuffered = true;
 
         resolution.Items.AddRange(["480p", "720p", "1080p"]);
         resolution.SelectedIndex = 1;
@@ -60,104 +73,219 @@ internal sealed class RecorderForm : Form
         folder.Text = outputDirectory;
 
         BuildUi();
+        Resize += (_, _) => ApplyRoundedCorners();
+        Shown += (_, _) => ApplyRoundedCorners();
         Load += async (_, _) => await LoadMicrophonesAsync();
-        clock.Tick += (_, _) => timer.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
+        clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
+        animation.Tick += (_, _) => AnimateSettings();
         FormClosing += (_, _) => StopRecording();
         gameMode.CheckedChanged += (_, _) => windowTitle.Enabled = gameMode.Checked;
     }
 
     private void BuildUi()
     {
-        Controls.Add(new Label { Text = "LUMEN RECORDER", Font = new Font("Segoe UI", 21, FontStyle.Bold), ForeColor = Yellow, AutoSize = true, Location = new Point(26, 22) });
-        Controls.Add(new Label { Text = "Lightweight game & screen capture", ForeColor = Muted, AutoSize = true, Location = new Point(29, 61) });
-        AddLabel("RECORDING MODE", 28, 105);
-        StyleRadio(desktopMode, 30, 130);
-        StyleRadio(gameMode, 145, 130);
-        windowTitle.SetBounds(28, 164, 454, 34);
+        var titleBar = new Panel { BackColor = Bg, Bounds = new Rectangle(0, 0, 760, 58) };
+        titleBar.MouseDown += DragWindow;
+        Controls.Add(titleBar);
+
+        var logo = new LogoMark { Location = new Point(22, 13), Size = new Size(32, 32) };
+        titleBar.Controls.Add(logo);
+        var appName = new Label { Text = "LUMEN", Font = new Font("Segoe UI", 12, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(63, 12) };
+        var appSub = new Label { Text = "RECORDER", Font = new Font("Segoe UI", 7, FontStyle.Bold), ForeColor = Yellow, AutoSize = true, Location = new Point(64, 31) };
+        titleBar.Controls.AddRange([appName, appSub]);
+        appName.MouseDown += DragWindow;
+        appSub.MouseDown += DragWindow;
+
+        StyleTopButton(settingsButton, 638, "⚙", Yellow);
+        settingsButton.Click += (_, _) => ToggleSettings();
+        StyleTopButton(minimizeButton, 682, "—", Color.White);
+        minimizeButton.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        StyleTopButton(closeButton, 720, "×", Color.White);
+        closeButton.Click += (_, _) => Close();
+
+        AddLabel("YOUR CAPTURE STUDIO", 28, 88, 8.5f);
+        Controls.Add(new Label { Text = "Record the moment.", Font = new Font("Segoe UI", 24, FontStyle.Bold), ForeColor = Color.White, AutoSize = true, Location = new Point(26, 112) });
+        Controls.Add(new Label { Text = "Simple, lightweight screen & game recording.", ForeColor = Muted, AutoSize = true, Location = new Point(29, 153) });
+
+        AddLabel("RECORDING MODE", 30, 213);
+        StyleRadio(desktopMode, 30, 238);
+        StyleRadio(gameMode, 145, 238);
+        windowTitle.SetBounds(28, 277, 400, 36);
         StyleText(windowTitle);
         windowTitle.Enabled = false;
         Controls.Add(windowTitle);
-        AddLabel("VIDEO", 28, 218);
-        AddLabel("Resolution", 29, 246);
-        AddLabel("Frame rate", 265, 246);
-        StyleCombo(resolution, 28, 270, 215);
-        StyleCombo(fps, 265, 270, 217);
-        AddLabel("AUDIO", 28, 322);
-        StyleCheck(micEnabled, 29, 350);
-        StyleCheck(systemAudio, 190, 350);
-        microphone.SetBounds(28, 383, 454, 34);
-        StyleCombo(microphone);
-        Controls.Add(microphone);
-        AddLabel("SAVE LOCATION", 28, 432);
-        folder.SetBounds(28, 456, 335, 32);
+
+        AddLabel("SAVE LOCATION", 30, 337);
+        folder.SetBounds(28, 362, 300, 36);
         StyleText(folder);
-        folderButton.SetBounds(371, 456, 111, 32);
+        folderButton.SetBounds(338, 362, 90, 36);
         StyleSecondary(folderButton);
         folderButton.Click += (_, _) => ChooseFolder();
         Controls.AddRange([folder, folderButton]);
-        timer.SetBounds(28, 500, 160, 34);
-        record.SetBounds(190, 495, 292, 48);
+
+        var recordCard = new Panel { Bounds = new Rectangle(28, 425, 400, 100), BackColor = Surface };
+        recordCard.Paint += (_, e) => DrawRoundedPanel(e.Graphics, recordCard.ClientRectangle, 16, Surface);
+        timerLabel.Font = new Font("Segoe UI", 22, FontStyle.Bold);
+        timerLabel.SetBounds(18, 17, 165, 42);
+        recordCard.Controls.Add(timerLabel);
+        record.SetBounds(185, 18, 195, 62);
         record.BackColor = Yellow;
-        record.ForeColor = Color.Black;
+        record.ForeColor = Color.FromArgb(20, 20, 20);
         record.FlatStyle = FlatStyle.Flat;
         record.FlatAppearance.BorderSize = 0;
-        record.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+        record.Font = new Font("Segoe UI", 10, FontStyle.Bold);
         record.Cursor = Cursors.Hand;
         record.Click += async (_, _) => await ToggleRecordingAsync();
-        Controls.AddRange([timer, record]);
-        status.SetBounds(28, 552, 454, 24);
+        recordCard.Controls.Add(record);
+        Controls.Add(recordCard);
+
+        status.SetBounds(30, 530, 400, 20);
         Controls.Add(status);
+
+        settingsPanel.SetBounds(760, 58, 280, 502);
+        settingsPanel.Visible = false;
+        settingsPanel.Paint += (_, e) => DrawRoundedPanel(e.Graphics, settingsPanel.ClientRectangle, 18, Surface);
+        Controls.Add(settingsPanel);
+        BuildSettingsPanel();
     }
 
-    private void AddLabel(string text, int x, int y) =>
-        Controls.Add(new Label { Text = text, ForeColor = Yellow, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
+    private void BuildSettingsPanel()
+    {
+        AddPanelLabel("SETTINGS", 22, 22, 9);
+        var close = new Button { Text = "×", Bounds = new Rectangle(232, 12, 30, 30), FlatStyle = FlatStyle.Flat, ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI", 15) };
+        close.FlatAppearance.BorderSize = 0;
+        close.Click += (_, _) => ToggleSettings();
+        settingsPanel.Controls.Add(close);
+        AddPanelLabel("VIDEO", 22, 72, 8);
+        AddPanelLabel("Resolution", 22, 101, 9, Muted);
+        resolution.SetBounds(22, 124, 236, 36);
+        StyleCombo(resolution);
+        settingsPanel.Controls.Add(resolution);
+        AddPanelLabel("Frame rate", 22, 178, 9, Muted);
+        fps.SetBounds(22, 201, 236, 36);
+        StyleCombo(fps);
+        settingsPanel.Controls.Add(fps);
+        AddPanelLabel("AUDIO", 22, 260, 8);
+        StyleCheck(micEnabled, 22, 290, 230);
+        StyleCheck(systemAudio, 22, 326, 230);
+        AddPanelLabel("Microphone device", 22, 372, 9, Muted);
+        microphone.SetBounds(22, 395, 236, 36);
+        StyleCombo(microphone);
+        settingsPanel.Controls.Add(microphone);
+        AddPanelLabel("Tip: 720p / 30 FPS is a good starting point for low-end PCs.", 22, 448, 8, Muted);
+    }
+
+    private void AddPanelLabel(string text, int x, int y, float size, Color? color = null) =>
+        settingsPanel.Controls.Add(new Label { Text = text, ForeColor = color ?? Yellow, Font = new Font("Segoe UI", size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
+
+    private void AddLabel(string text, int x, int y, float size = 8.5f) =>
+        Controls.Add(new Label { Text = text, ForeColor = Yellow, Font = new Font("Segoe UI", size, FontStyle.Bold), AutoSize = true, Location = new Point(x, y) });
+
+    private void StyleTopButton(Button b, int x, string text, Color color)
+    {
+        b.Text = text;
+        b.SetBounds(x, 12, 30, 30);
+        b.ForeColor = color;
+        b.BackColor = Surface;
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 0;
+        b.Font = new Font("Segoe UI Symbol", 12, FontStyle.Bold);
+        b.Cursor = Cursors.Hand;
+        Controls.Add(b);
+    }
 
     private void StyleRadio(RadioButton c, int x, int y)
     {
-        c.SetBounds(x, y, 130, 28);
+        c.SetBounds(x, y, 110, 28);
         c.ForeColor = Color.White;
         c.BackColor = Bg;
         c.Cursor = Cursors.Hand;
         Controls.Add(c);
     }
 
-    private void StyleCheck(CheckBox c, int x, int y)
+    private void StyleCheck(CheckBox c, int x, int y, int width)
     {
-        c.SetBounds(x, y, 155, 27);
+        c.SetBounds(x, y, width, 27);
         c.ForeColor = Color.White;
-        c.BackColor = Bg;
+        c.BackColor = Surface;
         c.Cursor = Cursors.Hand;
-        Controls.Add(c);
+        settingsPanel.Controls.Add(c);
     }
 
     private void StyleText(TextBox c)
     {
-        c.BackColor = Panel;
+        c.BackColor = Surface2;
         c.ForeColor = Color.White;
         c.BorderStyle = BorderStyle.FixedSingle;
     }
 
-    private void StyleCombo(ComboBox c, int x, int y, int width)
-    {
-        c.SetBounds(x, y, width, 32);
-        StyleCombo(c);
-        Controls.Add(c);
-    }
-
     private void StyleCombo(ComboBox c)
     {
-        c.BackColor = Panel;
+        c.BackColor = Surface2;
         c.ForeColor = Color.White;
+        c.FlatStyle = FlatStyle.Flat;
     }
 
     private void StyleSecondary(Button b)
     {
-        b.BackColor = Panel;
+        b.BackColor = Surface2;
         b.ForeColor = Color.White;
         b.FlatStyle = FlatStyle.Flat;
-        b.FlatAppearance.BorderColor = Color.FromArgb(65, 65, 65);
+        b.FlatAppearance.BorderSize = 0;
         b.Cursor = Cursors.Hand;
         Controls.Add(b);
+    }
+
+    private void ToggleSettings()
+    {
+        settingsOpen = !settingsOpen;
+        if (settingsOpen) settingsPanel.Visible = true;
+        animation.Start();
+    }
+
+    private void AnimateSettings()
+    {
+        int target = settingsOpen ? 460 : 760;
+        int next = settingsPanel.Left + (target - settingsPanel.Left) / 3;
+        if (Math.Abs(target - settingsPanel.Left) <= 3)
+        {
+            settingsPanel.Left = target;
+            animation.Stop();
+            if (!settingsOpen) settingsPanel.Visible = false;
+        }
+        else settingsPanel.Left = next;
+    }
+
+    private void DragWindow(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
+    }
+
+    private void ApplyRoundedCorners()
+    {
+        using var path = new GraphicsPath();
+        path.AddArc(0, 0, 24, 24, 180, 90);
+        path.AddArc(Width - 24, 0, 24, 24, 270, 90);
+        path.AddArc(Width - 24, Height - 24, 24, 24, 0, 90);
+        path.AddArc(0, Height - 24, 24, 24, 90, 90);
+        path.CloseFigure();
+        Region = new Region(path);
+    }
+
+    private static void DrawRoundedPanel(Graphics g, Rectangle bounds, int radius, Color color)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = new GraphicsPath();
+        int d = radius * 2;
+        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        using var brush = new SolidBrush(color);
+        g.FillPath(brush, path);
     }
 
     private string FfmpegPath
@@ -205,7 +333,7 @@ internal sealed class RecorderForm : Form
         if (recorder is { HasExited: false }) { StopRecording(); return; }
         if (!File.Exists(FfmpegPath))
         {
-            MessageBox.Show(this, "ffmpeg.exe was not found. Use the complete GitHub Actions ZIP or install FFmpeg and add it to PATH.", "FFmpeg missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, "ffmpeg.exe was not found. Download the complete Windows ZIP from GitHub Actions.", "FFmpeg missing", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (micEnabled.Checked && microphone.SelectedIndex <= 0)
@@ -262,11 +390,11 @@ internal sealed class RecorderForm : Form
             };
             if (!recorder.Start()) throw new InvalidOperationException("FFmpeg could not start.");
             started = DateTime.Now;
-            timer.Text = "00:00:00";
+            timerLabel.Text = "00:00:00";
             clock.Start();
             record.Text = "STOP RECORDING";
-            record.BackColor = Color.FromArgb(220, 70, 70);
-            status.Text = "Recording: " + Path.GetFileName(output);
+            record.BackColor = Color.FromArgb(230, 75, 75);
+            status.Text = "RECORDING  •  " + Path.GetFileName(output);
             _ = Task.Run(async () =>
             {
                 try { while (recorder is { HasExited: false }) { if (await recorder.StandardError.ReadLineAsync() == null) break; } }
@@ -300,6 +428,25 @@ internal sealed class RecorderForm : Form
         clock.Stop();
         record.Text = "START RECORDING";
         record.BackColor = Yellow;
-        status.Text = "Ready";
+        status.Text = "READY TO RECORD";
+    }
+}
+
+internal sealed class LogoMark : Control
+{
+    public LogoMark()
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+        BackColor = Color.Transparent;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(Color.FromArgb(255, 198, 25));
+        using var path = new GraphicsPath();
+        path.AddPolygon([new Point(4, 3), new Point(23, 3), new Point(16, 13), new Point(27, 13), new Point(8, 30), new Point(12, 18), new Point(4, 18)]);
+        e.Graphics.FillPath(brush, path);
     }
 }
