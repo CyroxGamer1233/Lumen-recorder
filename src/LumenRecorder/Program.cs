@@ -15,9 +15,48 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        PixelFont.Load();
-        ApplicationConfiguration.Initialize();
-        Application.Run(new RecorderForm());
+        try
+        {
+            ApplicationConfiguration.Initialize();
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, e) =>
+            {
+                WriteStartupError(e.Exception);
+                MessageBox.Show("Lumen Recorder could not finish starting.\n\n" + e.Exception.Message +
+                    "\n\nA diagnostic log was saved in LocalAppData\\LumenRecorder\\Logs.",
+                    "Lumen Recorder startup error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                if (e.ExceptionObject is Exception ex) WriteStartupError(ex);
+            };
+
+            PixelFont.Load();
+            Application.Run(new RecorderForm());
+        }
+        catch (Exception ex)
+        {
+            WriteStartupError(ex);
+            try
+            {
+                MessageBox.Show("Lumen Recorder failed to start.\n\n" + ex.Message +
+                    "\n\nDetails were saved in %LOCALAPPDATA%\\LumenRecorder\\Logs\\lumen-recorder.log.",
+                    "Lumen Recorder startup failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch { }
+        }
+    }
+
+    private static void WriteStartupError(Exception ex)
+    {
+        try
+        {
+            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumenRecorder", "Logs");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(Path.Combine(directory, "lumen-recorder.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] STARTUP FAILURE{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch { }
     }
 }
 
