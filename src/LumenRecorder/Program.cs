@@ -67,7 +67,6 @@ internal sealed class RecorderForm : Form
     private static readonly Color Surface2 = Color.FromArgb(34, 36, 41);
     private static readonly Color Yellow = Color.FromArgb(255, 198, 25);
     private static readonly Color AccentBlue = Color.FromArgb(35, 132, 255);
-    private static readonly Color AccentBlue = Color.FromArgb(35, 132, 255);
     private static readonly Color Muted = Color.FromArgb(151, 157, 166);
 
     private readonly RadioButton desktopMode = new() { Text = "Screen", Checked = true };
@@ -130,7 +129,7 @@ internal sealed class RecorderForm : Form
         folder.Text = outputDirectory;
 
         BuildUi();
-        Load += (_, _) => { _ = CheckForUpdatesAsync(false); };
+        Load += (_, _) => { RefreshWindowList(); _ = CheckForUpdatesAsync(false); };
         settingsAnimation.Tick += (_, _) => AnimateSettingsPanel();
         clock.Tick += (_, _) => timerLabel.Text = (DateTime.Now - started).ToString(@"hh\:mm\:ss");
         FormClosing += (_, _) => StopRecording();
@@ -166,10 +165,17 @@ internal sealed class RecorderForm : Form
         AddLabel("RECORDING MODE", 30, 213);
         StyleRadio(desktopMode, 30, 238);
         StyleRadio(gameMode, 145, 238);
-        windowTitle.SetBounds(28, 277, 400, 36);
-        StyleText(windowTitle);
+        windowTitle.SetBounds(28, 277, 300, 36);
+        windowTitle.BackColor = Surface2;
+        windowTitle.ForeColor = Color.White;
+        windowTitle.FlatStyle = FlatStyle.Flat;
+        windowTitle.Text = "Select or type a game window";
         windowTitle.Enabled = false;
         Controls.Add(windowTitle);
+        var refreshWindows = new Button { Text = "↻", Bounds = new Rectangle(338, 277, 48, 36), BackColor = Surface2, ForeColor = AccentBlue, FlatStyle = FlatStyle.Flat };
+        refreshWindows.FlatAppearance.BorderColor = AccentBlue;
+        refreshWindows.Click += (_, _) => RefreshWindowList();
+        Controls.Add(refreshWindows);
 
         AddLabel("SAVE LOCATION", 30, 337);
         folder.SetBounds(28, 362, 300, 36);
@@ -354,6 +360,24 @@ internal sealed class RecorderForm : Form
             else if (control is Label label && label.ForeColor == Muted) label.ForeColor = theme == "Light" ? Color.DimGray : Muted;
         }
         Invalidate(true);
+    }
+
+    private void RefreshWindowList()
+    {
+        string current = windowTitle.Text;
+        windowTitle.Items.Clear();
+        foreach (var process in Process.GetProcesses())
+        {
+            try
+            {
+                string title = process.MainWindowTitle?.Trim() ?? "";
+                if (!string.IsNullOrWhiteSpace(title) && !windowTitle.Items.Contains(title)) windowTitle.Items.Add(title);
+            }
+            catch { }
+            finally { process.Dispose(); }
+        }
+        if (!string.IsNullOrWhiteSpace(current) && current != "Select or type a game window") windowTitle.Text = current;
+        status.Text = $"Detected {windowTitle.Items.Count} windows • ready";
     }
 
     private void AnimateSettingsPanel()
